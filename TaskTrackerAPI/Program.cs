@@ -86,7 +86,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
-app.MapHub<AppHub>("/apphub"); // 3. SignalR Hub adresi buraya eklendi
+app.MapHub<AppHub>("/apphub", options => options.CloseOnAuthenticationExpiration = true);
 
 app.Run();
 

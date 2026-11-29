@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -96,6 +97,7 @@ namespace TaskTrackerAPI.Controllers
             return Ok(new { Message = "Kayıt başarılı." });
         }
 
+        [Authorize]
         [HttpGet("search")]
         public async Task<IActionResult> SearchUser([FromQuery] string email)
         {
