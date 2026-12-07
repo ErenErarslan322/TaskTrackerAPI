@@ -20,7 +20,7 @@ public class NotificationsController(AppDbContext context) : ControllerBase
         var items = await context.Notifications
             .Where(item => item.RecipientId == recipientId)
             .OrderByDescending(item => item.ReceivedAt)
-            .Select(item => new NotificationPayload(item.Id, item.Kind, item.Sender, item.Subject, item.ReceivedAt))
+            .Select(item => new NotificationPayload(item.Id, item.Kind, item.Sender, item.Subject, item.ReceivedAt, item.TeamId))
             .ToListAsync();
         return Ok(items);
     }
@@ -31,7 +31,7 @@ public class NotificationsController(AppDbContext context) : ControllerBase
         if (!TryGetRecipientId(out var recipientId)) return Unauthorized();
 
         await context.Notifications
-            .Where(item => item.RecipientId == recipientId && ids.Contains(item.Id))
+            .Where(item => item.RecipientId == recipientId && item.TeamId == null && ids.Contains(item.Id))
             .ExecuteDeleteAsync();
         return NoContent();
     }

@@ -4,7 +4,7 @@ using TaskTrackerAPI.Models;
 
 namespace TaskTrackerAPI.Hubs;
 
-public record NotificationPayload(Guid Id, string Kind, string Sender, string Subject, long ReceivedAt);
+public record NotificationPayload(Guid Id, string Kind, string Sender, string Subject, long ReceivedAt, Guid? TeamId);
 
 public class NotificationDelivery(IHubContext<AppHub> hub, ILogger<NotificationDelivery> logger)
 {
@@ -27,7 +27,7 @@ public class NotificationDelivery(IHubContext<AppHub> hub, ILogger<NotificationD
         {
             await hub.Clients.User(notification.RecipientId.ToString(CultureInfo.InvariantCulture))
                 .SendAsync("ReceiveNotification", new NotificationPayload(notification.Id, notification.Kind,
-                    notification.Sender, notification.Subject, notification.ReceivedAt));
+                    notification.Sender, notification.Subject, notification.ReceivedAt, notification.TeamId));
         }
         catch (Exception error)
         {

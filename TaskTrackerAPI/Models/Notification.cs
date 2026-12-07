@@ -11,5 +11,6 @@ public class Notification
     public required string Kind { get; set; }
     public required string Sender { get; set; }
     public required string Subject { get; set; }
+    public Guid? TeamId { get; set; }
     public long ReceivedAt { get; set; } = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 }

@@ -117,13 +117,38 @@ public class TeamsController(AppDbContext db, NotificationDelivery delivery) : C
         if (team.Members.Any(item => item.UserId == member.Id))
             return Conflict(new { message = "Bu kullanıcı zaten takımda." });
 
-        team.Members.Add(new TeamMembership { UserId = member.Id });
+        if (await db.Notifications.AnyAsync(item => item.TeamId == id && item.RecipientId == member.Id))
+            return Conflict(new { message = "Bu kullanıcıya zaten davet gönderildi." });
+
         var notification = QueueMembershipNotice(team, member.Id, "team-invitation");
+        notification.TeamId = id;
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         await delivery.PublishAsync(notification);
-        await delivery.RefreshWorkspaceAsync(team.Members.Select(item => item.UserId));
         return NoContent();
+    }
+
+    [HttpPost("invitations/{notificationId:guid}/{decision}")]
+    public async Task<IActionResult> RespondToInvitation(Guid notificationId, string decision)
+    {
+        if (decision is not ("accept" or "decline")) return BadRequest();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        var invitation = await db.Notifications.SingleOrDefaultAsync(item => item.Id == notificationId &&
+            item.RecipientId == AccountId && item.Kind == "team-invitation" && item.TeamId != null);
+        if (invitation is null) return NotFound();
+
+        var team = await db.Teams.Include(item => item.Members)
+            .SingleOrDefaultAsync(item => item.Id == invitation.TeamId && !item.IsDeleted);
+        if (decision == "accept" && team is not null && !team.Members.Any(item => item.UserId == AccountId))
+            team.Members.Add(new TeamMembership { UserId = AccountId });
+
+        db.Notifications.Remove(invitation);
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        if (decision == "accept" && team is not null)
+            await delivery.RefreshWorkspaceAsync(team.Members.Select(item => item.UserId));
+        return team is null ? NotFound(new { message = "Takım artık mevcut değil." }) : NoContent();
     }
 
     [HttpPut("{id:guid}/members/{userId:int}/role")]
@@ -156,6 +181,14 @@ public class TeamsController(AppDbContext db, NotificationDelivery delivery) : C
 
         var membership = team.Members.SingleOrDefault(member => member.UserId == userId);
         if (membership is null) return NotFound();
+        var removedUsername = await db.Users
+         .Where(user => user.Id == userId)
+         .Select(user => user.Username)
+         .SingleAsync();
+
+        await db.Tasks
+            .Where(task => task.TeamId == id && task.AssignedTo == removedUsername)
+            .ExecuteDeleteAsync();
         var affectedUsers = team.Members.Select(member => member.UserId).ToArray();
         db.TeamMemberships.Remove(membership);
         var notification = leaving ? null : QueueMembershipNotice(team, userId, "team-removal");
@@ -175,7 +208,9 @@ public class TeamsController(AppDbContext db, NotificationDelivery delivery) : C
         if (team is null) return NotFound();
         if (team.OwnerId != AccountId) return Forbid();
 
-        var affectedUsers = team.Members.Select(member => member.UserId).ToArray();
+        var invitedUsers = await db.Notifications.Where(item => item.TeamId == id)
+            .Select(item => item.RecipientId).ToArrayAsync();
+        var affectedUsers = team.Members.Select(member => member.UserId).Concat(invitedUsers).ToArray();
         if (team.LegacyId is not null)
         {
             db.DeletedLegacyTeams.Add(new DeletedLegacyTeam { OwnerId = team.OwnerId, LegacyId = team.LegacyId });
@@ -190,6 +225,7 @@ public class TeamsController(AppDbContext db, NotificationDelivery delivery) : C
             WHERE [TeamId] = {id};
             """);
         await db.Tasks.Where(task => task.TeamId == id).ExecuteDeleteAsync();
+        await db.Notifications.Where(item => item.TeamId == id).ExecuteDeleteAsync();
         db.Teams.Remove(team);
 
         await db.SaveChangesAsync();

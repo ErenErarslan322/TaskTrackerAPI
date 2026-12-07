@@ -76,6 +76,9 @@ public class TasksController(AppDbContext db, NotificationDelivery delivery) : C
         var team = task.Team;
         if (team is not null && !CanManage(team)) return Forbid();
         if (request.TeamId is Guid requestedTeamId && requestedTeamId != task.TeamId) return BadRequest();
+        if (!task.IsCompleted && request.IsCompleted == true && task.DueDate.HasValue &&
+            task.DueDate.Value.Date < DateTime.Today)
+            return Conflict(new { message = "Süresi geçmiş görev tamamlanamaz." });
 
         var assignee = team is null ? null : FindAssignee(team, request.AssignedTo ?? task.AssignedTo);
         if (team is not null && assignee is null)
@@ -109,6 +112,9 @@ public class TasksController(AppDbContext db, NotificationDelivery delivery) : C
         var team = task.Team;
         if (team is not null && !CanManage(team) &&
             !string.Equals(task.AssignedTo, User.Identity?.Name, StringComparison.OrdinalIgnoreCase)) return Forbid();
+
+        if (!task.IsCompleted && task.DueDate.HasValue && task.DueDate.Value.Date < DateTime.Today)
+            return Conflict(new { message = "Süresi geçmiş görev tamamlanamaz." });
 
         task.IsCompleted = request.IsCompleted;
         await db.SaveChangesAsync();
