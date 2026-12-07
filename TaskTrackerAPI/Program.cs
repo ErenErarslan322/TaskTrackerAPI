@@ -6,6 +6,7 @@ using TaskTrackerAPI.Security;
 using Microsoft.IdentityModel.Tokens;
 using TaskTrackerAPI.Data;
 using TaskTrackerAPI.Hubs;
+using TaskTrackerAPI;
 
 const string upgradePasswordsOption = "--upgrade-password-storage";
 var upgradePasswords = args.Contains(upgradePasswordsOption, StringComparer.Ordinal);
@@ -61,6 +62,7 @@ if (!upgradePasswords)
 
 builder.Services.AddAuthorization();
 builder.Services.AddScoped<NotificationDelivery>();
+builder.Services.AddHostedService<TaskRetentionService>();
 builder.Services.AddSignalR(); // 1. SignalR servisi buraya eklendi
 
 var app = builder.Build();
@@ -73,6 +75,12 @@ if (upgradePasswords)
     var count = await scope.ServiceProvider.GetRequiredService<LegacyPasswordUpgrade>().UpgradeAsync();
     Console.WriteLine($"Password records upgraded: {count}.");
     return;
+}
+
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await db.Database.MigrateAsync();
 }
 
 // 2. CORS ayarı SignalR için WithOrigins ve AllowCredentials olarak güncellendi

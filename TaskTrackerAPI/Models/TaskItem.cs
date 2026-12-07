@@ -7,6 +7,7 @@ namespace TaskTrackerAPI.Models
         public string Description { get; set; } = string.Empty;
         public DateTime? DueDate { get; set; }
         public bool IsCompleted { get; set; } = false;
+        public DateTime? CompletedAtUtc { get; set; }
         public int Priority { get; set; } = 2;
         public int UserId { get; set; }
         [System.Text.Json.Serialization.JsonIgnore]

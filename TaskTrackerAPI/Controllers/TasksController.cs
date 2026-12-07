@@ -94,7 +94,11 @@ public class TasksController(AppDbContext db, NotificationDelivery delivery) : C
         task.DueDate = request.DueDate;
         task.Priority = request.Priority;
         task.AssignedTo = assignee?.User.Username ?? User.Identity!.Name!;
-        if (request.IsCompleted is bool completed) task.IsCompleted = completed;
+        if (request.IsCompleted is bool completed && completed != task.IsCompleted)
+        {
+            task.IsCompleted = completed;
+            task.CompletedAtUtc = completed ? DateTime.UtcNow : null;
+        }
 
         var notification = assigneeChanged ? QueueAssignment(task, assignee!.UserId) : null;
         await db.SaveChangesAsync();
@@ -116,7 +120,11 @@ public class TasksController(AppDbContext db, NotificationDelivery delivery) : C
         if (!task.IsCompleted && task.DueDate.HasValue && task.DueDate.Value.Date < DateTime.Today)
             return Conflict(new { message = "Süresi geçmiş görev tamamlanamaz." });
 
-        task.IsCompleted = request.IsCompleted;
+        if (task.IsCompleted != request.IsCompleted)
+        {
+            task.IsCompleted = request.IsCompleted;
+            task.CompletedAtUtc = request.IsCompleted ? DateTime.UtcNow : null;
+        }
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         await PublishChanges(task, team);
