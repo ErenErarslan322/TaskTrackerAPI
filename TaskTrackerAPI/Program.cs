@@ -7,6 +7,8 @@ using Microsoft.IdentityModel.Tokens;
 using TaskTrackerAPI.Data;
 using TaskTrackerAPI.Hubs;
 using TaskTrackerAPI;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Threading.RateLimiting;
 
 const string upgradePasswordsOption = "--upgrade-password-storage";
 var upgradePasswords = args.Contains(upgradePasswordsOption, StringComparer.Ordinal);
@@ -65,6 +67,20 @@ builder.Services.AddScoped<NotificationDelivery>();
 builder.Services.AddHostedService<TaskRetentionService>();
 builder.Services.AddSignalR(); // 1. SignalR servisi buraya eklendi
 
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("login", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+});
+
 var app = builder.Build();
 
 if (upgradePasswords)
@@ -83,12 +99,16 @@ await using (var scope = app.Services.CreateAsyncScope())
     await db.Database.MigrateAsync();
 }
 
+app.UseRouting();
+
 // 2. CORS ayarı SignalR için WithOrigins ve AllowCredentials olarak güncellendi
 app.UseCors(policy => policy
     .WithOrigins("http://localhost:4200")
     .AllowAnyMethod()
     .AllowAnyHeader()
     .AllowCredentials());
+
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();

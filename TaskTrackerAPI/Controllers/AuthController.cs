@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
@@ -26,6 +27,7 @@ namespace TaskTrackerAPI.Controllers
         }
 
         [HttpPost("login")]
+        [EnableRateLimiting("login")]
         public async Task<IActionResult> Login([FromBody] UserLoginDto request)
         {
             var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Username == request.Username && u.PasswordIsHashed);
@@ -78,6 +80,12 @@ namespace TaskTrackerAPI.Controllers
         [HttpPost("register")]
         public async Task<IActionResult> Register([FromBody] UserRegisterDto request)
         {
+            if (string.IsNullOrWhiteSpace(request.Password) ||
+                request.Password.Length is < 8 or > 32)
+            {
+                return BadRequest(new { Message = "Şifre 8–32 karakter olmalı." });
+            }
+
             if (await _context.Users.AnyAsync(u => u.Username == request.Username))
                 return BadRequest(new { Message = "Bu kullanıcı adı zaten alınmış." });
             if(await _context.Users.AnyAsync(u => u.Email == request.Email))
