@@ -16,6 +16,7 @@ namespace TaskTrackerAPI.Data
         public DbSet<TeamMembership> TeamMemberships { get; set; }
         public DbSet<ArchivedTeamTask> ArchivedTeamTasks { get; set; }
         public DbSet<DeletedLegacyTeam> DeletedLegacyTeams { get; set; }
+        public DbSet<SubTask> SubTasks { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

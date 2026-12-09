@@ -15,6 +15,7 @@ namespace TaskTrackerAPI.Models
         public Guid? TeamId { get; set; }
         [System.Text.Json.Serialization.JsonIgnore]
         public Team? Team { get; set; }
+        public List<SubTask> SubTasks { get; set; } = [];
         public string AssignedTo { get; set; } = "Genel";
     }
 }

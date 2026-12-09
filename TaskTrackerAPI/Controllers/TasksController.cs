@@ -16,11 +16,14 @@ namespace TaskTrackerAPI.Controllers;
 public class TasksController(AppDbContext db, NotificationDelivery delivery) : ControllerBase
 {
     private int AccountId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!, CultureInfo.InvariantCulture);
-
     [HttpGet]
     public async Task<IActionResult> List()
     {
-        var tasks = await VisibleTasks().AsNoTracking().ToListAsync();
+        var tasks = await VisibleTasks()
+            .Include(task => task.SubTasks)
+            .AsNoTracking()
+            .ToListAsync();
+
         return Ok(tasks);
     }
 
@@ -131,6 +134,67 @@ public class TasksController(AppDbContext db, NotificationDelivery delivery) : C
         return NoContent();
     }
 
+    [HttpPost("{id}/subtasks")]
+    public async Task<IActionResult> AddSubTask(string id, SubTaskRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Title) || request.Title.Trim().Length > 120)
+            return BadRequest(new { message = "Alt görev başlığı 1-120 karakter olmalı." });
+
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead);
+        var task = await FindVisibleTask(id);
+        if (task is null) return NotFound();
+        var team = task.Team;
+        if (team is not null && !CanManage(team)) return Forbid();
+
+        var subTask = new SubTask { TaskId = task.Id, Title = request.Title.Trim() };
+        db.SubTasks.Add(subTask);
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        await PublishChanges(task, team);
+        return Ok(subTask);
+    }
+
+    [HttpPatch("{id}/subtasks/{subTaskId:int}/completion")]
+    public async Task<IActionResult> SetSubTaskCompletion(string id, int subTaskId, CompletionRequest request)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead);
+        var task = await FindVisibleTask(id);
+        if (task is null) return NotFound();
+        var team = task.Team;
+        if (team is not null && !CanManage(team) &&
+            !string.Equals(task.AssignedTo, User.Identity?.Name, StringComparison.OrdinalIgnoreCase)) return Forbid();
+
+        var subTask = await db.SubTasks.SingleOrDefaultAsync(item => item.Id == subTaskId && item.TaskId == id);
+        if (subTask is null) return NotFound();
+        if (!task.IsCompleted && task.DueDate.HasValue && task.DueDate.Value.Date < DateTime.Today)
+            return Conflict(new { message = "Süresi geçmiş görevin alt görevi tamamlanamaz." });
+
+        subTask.IsCompleted = request.IsCompleted;
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        await PublishChanges(task, team);
+        return NoContent();
+    }
+
+    [HttpDelete("{id}/subtasks/{subTaskId:int}")]
+    public async Task<IActionResult> DeleteSubTask(string id, int subTaskId)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead);
+        var task = await FindVisibleTask(id);
+        if (task is null) return NotFound();
+        var team = task.Team;
+        if (team is not null && !CanManage(team)) return Forbid();
+
+        var subTask = await db.SubTasks.SingleOrDefaultAsync(item => item.Id == subTaskId && item.TaskId == id);
+        if (subTask is null) return NotFound();
+
+        db.SubTasks.Remove(subTask);
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        await PublishChanges(task, team);
+        return NoContent();
+    }
+
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(string id)
     {
@@ -198,4 +262,5 @@ public class TasksController(AppDbContext db, NotificationDelivery delivery) : C
         Guid? TeamId, string? AssignedTo, bool? IsCompleted = null);
 
     public record CompletionRequest(bool IsCompleted);
+    public record SubTaskRequest(string Title);
 }

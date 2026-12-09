@@ -109,6 +109,32 @@ namespace TaskTrackerAPI.Migrations
                     b.ToTable("Notifications");
                 });
 
+            modelBuilder.Entity("TaskTrackerAPI.Models.SubTask", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("IsCompleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("TaskId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TaskId");
+
+                    b.ToTable("SubTasks");
+                });
+
             modelBuilder.Entity("TaskTrackerAPI.Models.TaskItem", b =>
                 {
                     b.Property<string>("Id")
@@ -236,6 +262,17 @@ namespace TaskTrackerAPI.Migrations
                         .IsRequired();
 
                     b.Navigation("Recipient");
+                });
+
+            modelBuilder.Entity("TaskTrackerAPI.Models.SubTask", b =>
+                {
+                    b.HasOne("TaskTrackerAPI.Models.TaskItem", "Task")
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Task");
                 });
 
             modelBuilder.Entity("TaskTrackerAPI.Models.TaskItem", b =>
