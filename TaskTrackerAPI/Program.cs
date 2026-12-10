@@ -9,6 +9,7 @@ using TaskTrackerAPI.Hubs;
 using TaskTrackerAPI;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
+using System.Security.Claims;
 
 const string upgradePasswordsOption = "--upgrade-password-storage";
 var upgradePasswords = args.Contains(upgradePasswordsOption, StringComparer.Ordinal);
@@ -26,6 +27,7 @@ builder.Services.Configure<PasswordHasherOptions>(options =>
     options.IterationCount = 220_000;
 });
 builder.Services.AddScoped<LegacyPasswordUpgrade>();
+builder.Services.AddScoped<AccountEmailSender>();
 builder.Services.AddSignalR();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
@@ -59,6 +61,21 @@ if (!upgradePasswords)
                 ValidateIssuerSigningKey = true,
                 IssuerSigningKey = jwtSigningKey
             };
+            options.Events.OnTokenValidated = async context =>
+            {
+                var userId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                var version = context.Principal?.FindFirstValue("tokenVersion");
+                if (!int.TryParse(userId, out var id))
+                {
+                    context.Fail("Invalid user.");
+                    return;
+                }
+                var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                var currentVersion = await db.Users.Where(user => user.Id == id)
+                    .Select(user => (int?)user.TokenVersion).FirstOrDefaultAsync();
+                if (currentVersion is null || currentVersion != (int.TryParse(version, out var tokenVersion) ? tokenVersion : 0))
+                    context.Fail("Session expired.");
+            };
         });
 }
 
@@ -77,6 +94,15 @@ builder.Services.AddRateLimiter(options =>
             {
                 PermitLimit = 5,
                 Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    options.AddPolicy("account-recovery", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(10),
                 QueueLimit = 0
             }));
 });

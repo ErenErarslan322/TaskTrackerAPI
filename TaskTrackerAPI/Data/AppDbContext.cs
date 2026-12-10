@@ -10,6 +10,8 @@ namespace TaskTrackerAPI.Data
         }
 
         public DbSet<User> Users { get; set; }
+        public DbSet<AccountToken> AccountTokens { get; set; }
+        public DbSet<PendingRegistration> PendingRegistrations { get; set; }
         public DbSet<TaskItem> Tasks { get; set; }
         public DbSet<Notification> Notifications { get; set; }
         public DbSet<Team> Teams { get; set; }
@@ -22,6 +24,9 @@ namespace TaskTrackerAPI.Data
         {
             modelBuilder.Entity<DeletedLegacyTeam>().HasKey(item => new { item.OwnerId, item.LegacyId })
                 .IsClustered(false);
+            modelBuilder.Entity<AccountToken>().HasIndex(token => token.Hash).IsUnique();
+            modelBuilder.Entity<AccountToken>().HasOne(token => token.User).WithMany()
+                .HasForeignKey(token => token.UserId).OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<Team>().HasOne(team => team.Owner).WithMany()
                 .HasForeignKey(team => team.OwnerId).OnDelete(DeleteBehavior.Restrict);
             modelBuilder.Entity<TeamMembership>().HasOne(member => member.User).WithMany()

@@ -33,7 +33,21 @@ try {
 }
 ```
 
-### 3. Apply the migrations
+### 3. Configure email delivery
+
+Before registering new accounts, configure an SMTP service that supports STARTTLS on port 587. Keep credentials in User Secrets, not in `appsettings.json`:
+
+```powershell
+dotnet user-secrets set --project $apiProject 'Smtp:Host' 'smtp.example.com'
+dotnet user-secrets set --project $apiProject 'Smtp:Port' '587'
+dotnet user-secrets set --project $apiProject 'Smtp:From' 'TaskTracker+ <no-reply@example.com>'
+dotnet user-secrets set --project $apiProject 'Smtp:Username' 'smtp-user'
+dotnet user-secrets set --project $apiProject 'Smtp:Password' 'smtp-password'
+```
+
+Replace the sample values with your SMTP provider's details. Development verification and reset links use `http://localhost:4200`; set `Frontend:BaseUrl` to the public HTTPS frontend URL when deploying. New accounts are created only after the user approves the registration link. Password reset is available for accounts with a verified email address.
+
+### 4. Apply the migrations
 
 Install the Entity Framework Core CLI if `dotnet ef` is missing. Run the migration command in the same PowerShell session as the previous step.
 
@@ -42,7 +56,7 @@ dotnet tool install --global dotnet-ef --version 10.0.0
 dotnet ef database update --project $apiProject -- --environment Development
 ```
 
-### 4. Start the API and frontend
+### 5. Start the API and frontend
 
 1. In Visual Studio, select the **http** launch profile next to the run button and press **F5**. The API listens on `http://localhost:5032`.
 2. Leave the API running. Start the frontend using the [VS Code setup guide](https://github.com/ErenErarslan322/TaskTrackerUI#run-in-vs-code).
